@@ -60,6 +60,8 @@ export function readExif(tiff) {
       lens: read(sub, 0xa434),
       serial: read(sub, 0xa431),
       orientation: read(main, 0x0112),
+      make, // kept separately so the "location only" option can write them back
+      model,
     };
   } catch {
     return {}; // out-of-range offsets in a corrupted block: report nothing, never crash
@@ -99,23 +101,26 @@ export function writeExif({ orientation, make, model, date, location }) {
     return [...head, 0, 0, 0, 0, ...data];
   };
 
-  const main = (gpsAt) => [
+  const rational = (deg) => dms(Math.abs(deg)).flatMap(([n, d]) => [...u32(n), ...u32(d)]);
+  // The capture date goes in the Exif sub-directory (DateTimeOriginal), where photo apps look for it.
+  const exif = date && [[0x9003, 2, ascii(date)]];
+  const gps = location && [
+    [1, 2, ascii(location.lat < 0 ? 'S' : 'N')], [2, 5, rational(location.lat)],
+    [3, 2, ascii(location.lon < 0 ? 'W' : 'E')], [4, 5, rational(location.lon)],
+  ];
+  const main = (at) => [
     make && [0x010f, 2, ascii(make)],
     model && [0x0110, 2, ascii(model)],
     orientation && [0x0112, 3, u16(orientation)],
-    date && [0x0132, 2, ascii(date)],
-    location && [0x8825, 4, u32(gpsAt)],
+    exif && [0x8769, 4, u32(at.exif)],
+    gps && [0x8825, 4, u32(at.gps)],
   ].filter(Boolean);
-  const gpsAt = 8 + ifd(main(0), 8).length;
-  const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, ...ifd(main(gpsAt), 8)];
-  if (location) {
-    tiff.push(...ifd([
-      [1, 2, ascii(location.lat < 0 ? 'S' : 'N')],
-      [2, 5, dms(Math.abs(location.lat)).flatMap(([n, d]) => [...u32(n), ...u32(d)])],
-      [3, 2, ascii(location.lon < 0 ? 'W' : 'E')],
-      [4, 5, dms(Math.abs(location.lon)).flatMap(([n, d]) => [...u32(n), ...u32(d)])],
-    ], gpsAt));
-  }
+
+  // Directory sizes don't depend on pointer values: measure first, then write with real offsets.
+  const at = { exif: 0, gps: 0 };
+  at.exif = 8 + ifd(main(at), 8).length;
+  at.gps = at.exif + (exif ? ifd(exif, at.exif).length : 0);
+  const tiff = [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, ...ifd(main(at), 8), ...(exif ? ifd(exif, at.exif) : []), ...(gps ? ifd(gps, at.gps) : [])];
   const payload = [...ascii('Exif'), 0, ...tiff];
   return new Uint8Array([0xff, 0xe1, ...u16(payload.length + 2), ...payload]);
 }

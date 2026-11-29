@@ -17,31 +17,45 @@
 <body>
   <header class="top">
     <span class="brand">Un<s>locate</s></span>
-    <a href="https://github.com/ALevesqueDev/unlocate" rel="noopener noreferrer">Source on GitHub</a>
+    <a href="https://github.com/ALevesqueDev/unlocate" rel="noopener noreferrer">★ Source on GitHub</a>
   </header>
 
   <main>
     <section class="hero">
-      <h1>Your photos know <em>where you live</em>.</h1>
-      <p>Phones hide the exact GPS location, the date and the device inside every photo. Drop a photo here to see what it reveals, then download a clean copy. Nothing is uploaded: your photos never leave this device.</p>
+      <div>
+        <h1>Your photos know <em>where you live</em>.</h1>
+        <p>Phones hide the exact GPS location, the date and the device inside every photo. Drop a photo to see what it reveals, then download a clean copy. Nothing is uploaded: your photos never leave this device.</p>
+      </div>
+      <label class="drop" for="files">
+        <input id="files" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic" multiple>
+        <svg viewBox="0 0 48 48" aria-hidden="true"><rect x="5" y="10" width="38" height="30" rx="5"/><path d="M5 34l11-11 9 9 6-6 12 12"/><path class="mark" d="M33 4c-4 0-7 3-7 7 0 5 7 12 7 12s7-7 7-12c0-4-3-7-7-7z"/></svg>
+        <strong>Drop photos here</strong>
+        <span>or click to choose · JPEG, PNG, WebP · paste works too</span>
+      </label>
     </section>
 
-    <label class="drop" for="files">
-      <input id="files" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp,.heic" multiple>
-      <strong>Drop photos here</strong>
-      <span>or click to choose · JPEG, PNG, WebP · pasting works too</span>
-    </label>
+    <form id="options" class="options" aria-label="Options">
+      <fieldset class="modes">
+        <legend>Remove</legend>
+        <label><input type="radio" name="mode" value="everything" checked><span>Everything</span></label>
+        <label><input type="radio" name="mode" value="location"><span>Location only</span></label>
+        <label><input type="radio" name="mode" value="blur"><span>Blur location to ~1 km</span></label>
+      </fieldset>
+      <label class="check"><input id="rename" type="checkbox"> Rename files <small>(names like IMG_20260621 reveal the date)</small></label>
+      <p class="note">"Location only" and "Blur" keep the date and camera model, for JPEG photos.</p>
+    </form>
 
-    <div class="actions">
+    <div class="bar">
+      <p id="stats" aria-live="polite"></p>
       <button id="sample" type="button">Try a sample photo</button>
-      <button id="all" type="button" hidden>Download all</button>
+      <button id="all" type="button" hidden>Download all (.zip)</button>
       <button id="clear" type="button" hidden>Clear</button>
     </div>
 
     <ol id="results" class="results" aria-live="polite"></ol>
 
     <section class="proof" aria-label="How your privacy is protected">
-      <div><h2>Nothing leaves your device</h2><p>The page's security policy (<code>connect-src 'none'</code>) makes the browser block every network request. Uploading is not just avoided: it is impossible.</p></div>
+      <div><h2>Nothing leaves your device</h2><p>The page's security policy (<code>connect-src 'none'</code>) makes the browser block every network request. Uploading is not avoided: it is impossible.</p></div>
       <div><h2>Lossless</h2><p>The picture is never re-compressed. Metadata blocks are cut out of the file; every pixel stays exactly the same.</p></div>
       <div><h2>Works offline</h2><p>After your first visit, it works in airplane mode. Try it.</p></div>
     </section>
@@ -52,11 +66,13 @@
   <template id="card">
     <li class="card">
       <img alt="Preview of the cleaned photo">
-      <div>
+      <div class="globe" aria-hidden="true"><canvas></canvas><span class="pin"></span></div>
+      <div class="info">
         <h3></h3>
+        <p class="risk"></p>
         <ul class="leaks"></ul>
         <p class="summary">Reading…</p>
-        <a class="download">Download clean copy</a>
+        <div class="buttons"><a class="download">Download clean copy</a><button class="share" type="button" hidden>Share</button></div>
       </div>
     </li>
   </template>

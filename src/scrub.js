@@ -19,12 +19,15 @@ const concat = (parts) => {
 
 /**
  * @param {Uint8Array} bytes - the original file
- * @returns {{ bytes: Uint8Array, type: 'jpeg'|'png'|'webp', removed: string[], found: object }}
+ * @param {{ mode?: 'everything'|'location'|'blur' }} [options] - JPEG only:
+ *   everything = remove all metadata; location = keep date and camera model, drop the location;
+ *   blur = keep date and camera model, round the location to about 1 km
+ * @returns {{ bytes: Uint8Array, type: 'jpeg'|'png'|'webp', removed: string[], kept: string[], found: object }}
  * @throws {Error} with a user-facing message for unsupported or broken files
  */
-export function scrub(bytes) {
+export function scrub(bytes, { mode = 'everything' } = {}) {
   const head = text(bytes.subarray(0, 12));
-  if (bytes[0] === 0xff && bytes[1] === 0xd8) return { type: 'jpeg', ...scrubJpeg(bytes) };
+  if (bytes[0] === 0xff && bytes[1] === 0xd8) return { type: 'jpeg', ...scrubJpeg(bytes, mode) };
   if (head.startsWith('\x89PNG')) return { type: 'png', ...scrubPng(bytes) };
   if (head.startsWith('RIFF') && head.endsWith('WEBP')) return { type: 'webp', ...scrubWebp(bytes) };
   if (head.slice(4, 8) === 'ftyp') throw new Error('HEIC photos are not supported. On iPhone, choose Settings › Camera › Formats › Most Compatible, or share the photo as JPEG.');
@@ -55,7 +58,15 @@ export function insertSegment(jpeg, segment) {
   return concat([jpeg.subarray(0, at), segment, jpeg.subarray(at)]);
 }
 
-function scrubJpeg(b) {
+/** What a cleaned JPEG writes back: the rotation always, plus date, camera and a blurred location when asked. */
+function keptFields({ orientation, make, model, date, location }, mode) {
+  const fields = { orientation: orientation >= 2 && orientation <= 8 ? orientation : undefined };
+  if (mode === 'everything') return fields;
+  const round = (deg) => Math.round(deg * 100) / 100; // 0.01° ≈ 1.1 km
+  return { ...fields, make, model, date, location: mode === 'blur' && location ? { lat: round(location.lat), lon: round(location.lon) } : undefined };
+}
+
+function scrubJpeg(b, mode) {
   const keep = [b.subarray(0, 2)];
   const removed = new Set();
   let found = {};
@@ -83,9 +94,10 @@ function scrubJpeg(b) {
     }
   }
   const cleaned = concat(keep);
-  const { orientation } = found;
-  const rotated = orientation >= 2 && orientation <= 8;
-  return { bytes: rotated ? insertSegment(cleaned, writeExif({ orientation })) : cleaned, removed: [...removed], found };
+  const fields = keptFields(found, mode);
+  const kept = Object.keys(fields).filter((key) => fields[key] !== undefined && key !== 'orientation');
+  const written = Object.values(fields).some((value) => value !== undefined);
+  return { bytes: written ? insertSegment(cleaned, writeExif(fields)) : cleaned, removed: [...removed], kept, found };
 }
 
 function scrubPng(b) {
@@ -104,7 +116,7 @@ function scrubPng(b) {
     i = end;
     if (type === 'IEND') break;
   }
-  return { bytes: concat(keep), removed: [...removed], found };
+  return { bytes: concat(keep), removed: [...removed], kept: [], found };
 }
 
 function scrubWebp(b) {
@@ -129,5 +141,5 @@ function scrubWebp(b) {
   const header = new Uint8Array(12);
   header.set(b.subarray(0, 12));
   new DataView(header.buffer).setUint32(4, body.length + 4, true); // RIFF size = "WEBP" + chunks
-  return { bytes: concat([header, body]), removed: [...removed], found };
+  return { bytes: concat([header, body]), removed: [...removed], kept: [], found };
 }

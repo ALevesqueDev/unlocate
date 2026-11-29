@@ -47,6 +47,27 @@ test('JPEG: an upright photo gets no EXIF at all', () => {
   assert.equal(contains(bytes, 'Exif'), false);
 });
 
+test('option "location": drops GPS, keeps date and camera model where photo apps read them', () => {
+  const { bytes, kept } = scrub(phoneJpeg(), { mode: 'location' });
+  const after = scrub(bytes).found;
+  assert.deepEqual(kept.sort(), ['date', 'make', 'model']);
+  assert.equal(after.location, undefined);
+  assert.equal(after.date, '2026:06:21 19:42:07');
+  assert.equal(after.device, 'Apple iPhone 15 Pro');
+  assert.equal(after.orientation, 6);
+  assert.equal(contains(bytes, 'GPSLatitude'), false, 'the XMP copy of the location is gone too');
+});
+
+test('option "blur": rounds the location to about 1 km', () => {
+  const after = scrub(scrub(phoneJpeg(), { mode: 'blur' }).bytes).found;
+  assert.ok(near(after.location.lat, 48.86) && near(after.location.lon, 2.29), JSON.stringify(after.location));
+});
+
+test('options never bring back a serial number, lens or software name', () => {
+  const after = scrub(scrub(phoneJpeg(), { mode: 'location' }).bytes).found;
+  assert.equal(after.serial ?? after.lens ?? after.software, undefined);
+});
+
 test('JPEG: cleaning twice changes nothing more', () => {
   const once = scrub(phoneJpeg()).bytes;
   assert.deepEqual(scrub(once).bytes, once);
