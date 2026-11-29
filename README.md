@@ -14,7 +14,7 @@ Lossless. Offline. Nothing is uploaded, and the browser itself enforces it.
 ![Dependencies: 0](https://img.shields.io/badge/dependencies-0-2f9e6e)
 ![Network access: none](https://img.shields.io/badge/network%20access-none-2f9e6e)
 
-<img src="docs/demo.gif" alt="Unlocate reading a sample photo: it reveals a GPS location, a date and a device, strikes each one through, then offers a clean copy" width="100%">
+<img src="docs/demo.gif" alt="Unlocate checking a sample photo: a globe points at the GPS location, a red badge says High risk, the findings disappear under black bars, then the Blur option is selected" width="100%">
 
 </div>
 
@@ -32,16 +32,29 @@ Post a photo of your new couch on a marketplace, send a picture of your kids' dr
 
 1. Open **[alevesquedev.github.io/unlocate](https://alevesquedev.github.io/unlocate/)** (on your computer or your phone).
 2. Drop one or more photos on the page, choose them, or paste them.
-3. See what each photo reveals, crossed out as it is removed.
-4. Click **Download clean copy**. Share that one.
+3. See what each photo reveals: a risk level, a globe pointing at the place it was taken, and every detail blacked out as it is removed.
+4. Click **Download clean copy**, **Share** it straight from your phone, or get every photo at once with **Download all (.zip)**.
 
 No account, no install, no ads. It also works without internet after your first visit.
+
+### Options
+
+| Option | What it does |
+| --- | --- |
+| **Everything** (default) | Removes all hidden data. Only the rotation is kept, so portrait photos stay upright |
+| **Location only** | Removes the location, keeps the date and camera model, so photo apps still sort your pictures by date |
+| **Blur location to ~1 km** | Keeps the date and camera model, and rounds the location to about 1 km: enough to tell the city, not the house |
+| **Rename files** | Replaces names like `IMG_20260621_194207.jpg`, which reveal the date, with a random name |
+
+"Location only" and "Blur" apply to JPEG photos, the format phones and cameras use. PNG and WebP files are always cleaned completely. Your options are remembered on your device, and changing one updates the photos already on the page.
 
 ## Don't trust me, check it
 
 Most "private" tools ask you to believe them. Unlocate lets the browser prove it.
 
 The page sets a [Content Security Policy](https://developer.mozilla.org/docs/Web/HTTP/CSP) with `connect-src 'none'` and `img-src blob: data:`. Your browser then **refuses every network request the page tries to make**: `fetch`, `XMLHttpRequest`, `sendBeacon`, WebSockets, and tracking images to any server. Even if a malicious script were injected into the page, it could not upload your photo.
+
+That is also why the globe is drawn locally instead of using a real map: loading map tiles would send the photo's location to a map server.
 
 To verify it yourself, open the page, press <kbd>F12</kbd>, go to the **Console** tab and type:
 
@@ -67,12 +80,14 @@ HEIC photos (the iPhone default format) are not supported. On iPhone, choose **S
 
 | Part | Lines of JavaScript* |
 | --- | ---: |
-| `src/scrub.js` — the lossless cleaner for JPEG, PNG and WebP | 104 |
-| `src/exif.js` — EXIF reader and writer | 95 |
-| `src/app.js` — the page | 68 |
+| `src/scrub.js` — lossless cleaner for JPEG, PNG and WebP, with its three modes | 111 |
+| `src/exif.js` — EXIF reader and writer | 97 |
+| `src/app.js` — the page: drop, options, results, share, downloads | 127 |
+| `src/globe.js` — the wireframe globe | 44 |
+| `src/zip.js` — ZIP writer for **Download all** | 31 |
 | `src/sample.js` — the sample photo | 27 |
-| `sw.js` — offline support | 14 |
-| **Total** | **308** |
+| `sw.js` — offline support | 16 |
+| **Total** | **453** |
 
 \*Excluding comments and blank lines. **Zero dependencies**: no framework, no npm package, no build step, no external font or script.
 
@@ -83,9 +98,11 @@ HEIC photos (the iPhone default format) are not supported. On iPhone, choose **S
 ```js
 import { scrub } from './src/scrub.js';
 
-const { bytes, type, removed, found } = scrub(new Uint8Array(fileBuffer));
+const { bytes, type, removed, kept, found } = scrub(new Uint8Array(fileBuffer), { mode: 'everything' });
+// mode    → 'everything' | 'location' | 'blur'
 // found   → { location: { lat, lon }, date, device, lens, serial, software, orientation }
 // removed → ['EXIF', 'XMP', 'Hidden extra images', ...]
+// kept    → what the mode wrote back, e.g. ['make', 'model', 'date']
 // bytes   → the cleaned file, same pixels
 ```
 
@@ -96,8 +113,9 @@ It runs in the browser and in Node.js, never touches the DOM or the network, and
 - **The hidden-image trap.** Many phones store extra pictures (depth maps, previews) after the end of the main JPEG, each with its own GPS data. Tools that only delete the first EXIF block leave those behind. Unlocate stops at the end-of-image marker, so anything appended after it is dropped.
 - **Compressed data is copied, never parsed.** Inside the image data, `FF 00` and restart markers are part of the picture. The scanner skips over them, which keeps progressive JPEGs intact.
 - **Rotation survives.** Removing EXIF would also remove the rotation flag and turn portrait photos sideways. Unlocate writes back a 36-byte EXIF block that contains the rotation and nothing else.
+- **Options never bring secrets back.** "Location only" and "Blur" write a brand-new EXIF block with the date (as `DateTimeOriginal`, where photo apps read it), the camera model and, for Blur, a rounded location. Serial numbers, lens and software names are never written back.
 - **Hostile files can't crash it.** The EXIF reader never throws on bad offsets, every loop always moves forward, and truncated files are rejected with a clear message.
-- **No `innerHTML`.** Everything shown on the page, including file names, is inserted with `textContent`, so a file named `<img src=x onerror=…>` is displayed as plain text.
+- **No `innerHTML`.** Everything shown on the page, including file names, is inserted with `textContent`, so a file named `<img src=x onerror=…>` is displayed as plain text. The page also refuses to load frames.
 
 ### Run it locally
 
@@ -124,16 +142,16 @@ npm test
 Expected output (end of the report):
 
 ```
-ℹ tests 18
+ℹ tests 24
 ℹ suites 0
-ℹ pass 18
+ℹ pass 24
 ℹ fail 0
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
 ```
 
-The suites build phone-like JPEG, PNG and WebP files byte by byte (GPS in EXIF and in XMP, comments, a color profile, a progressive scan, an extra image appended after the end) and check that every leak is gone while the picture data is untouched. A **fuzzing test** feeds the cleaner 3,000 corrupted or truncated files and checks that it never crashes, never hangs and only reports readable errors.
+The suites build phone-like JPEG, PNG and WebP files byte by byte (GPS in EXIF and in XMP, comments, a color profile, a progressive scan, an extra image appended after the end) and check that every leak is gone while the picture data is untouched. They check each option, and a **fuzzing test** feeds the cleaner 3,000 corrupted or truncated files to make sure it never crashes, never hangs and only reports readable errors. The ZIP test extracts the archive with a real tool (`unzip`, or `tar.exe` on Windows) and compares the bytes; it is skipped if neither tool is installed.
 
 ### Project structure
 
@@ -142,9 +160,11 @@ unlocate/
 ├── index.html          # Page and Content Security Policy
 ├── sw.js               # Offline support (network first, cache fallback)
 ├── src/
-│   ├── scrub.js        # Lossless metadata removal: JPEG, PNG, WebP
+│   ├── scrub.js        # Lossless metadata removal: JPEG, PNG, WebP, three modes
 │   ├── exif.js         # EXIF reader (what the photo reveals) and writer
-│   ├── app.js          # Drop, paste, results, downloads
+│   ├── app.js          # Drop, paste, options, results, share, downloads
+│   ├── globe.js        # Wireframe globe pointing at the location
+│   ├── zip.js          # ZIP writer for Download all
 │   ├── sample.js       # Sample photo with a made-up location
 │   └── styles.css      # Light and dark themes
 ├── tests/              # node:test suites, fixtures and fuzzing
@@ -158,6 +178,7 @@ unlocate/
 | --- | --- |
 | "HEIC photos are not supported" | Export the photo as JPEG, or set **Settings › Camera › Formats › Most Compatible** on iPhone |
 | "This JPEG is truncated" | The file is incomplete (interrupted download or copy). Use the original |
+| No **Share** button | Your browser cannot share files. Use **Download clean copy** instead |
 | Blank page when opening `index.html` directly | ES modules don't load from `file://`. Run `npm start` and open http://localhost:5173 |
 | `Port 5173 is already in use` | Run `PORT=5174 npm start` (PowerShell: `$env:PORT=5174; npm start`) |
 
@@ -165,8 +186,8 @@ unlocate/
 
 - Unlocate removes data **hidden in the file**. It cannot hide what is **visible in the picture** (a street sign, a house number, a reflection).
 - Clicking **see it on a map** opens OpenStreetMap with that location. It is your choice; nothing is sent unless you click.
-- A Content Security Policy cannot block a page from navigating to another address. Unlocate's code never does that with your data, and you can read all 308 lines to check.
-- Tested in Chrome with synthetic phone-like files and with JPEG, PNG and WebP images produced by the browser. Not yet tested on Safari.
+- A Content Security Policy cannot block a page from navigating to another address. Unlocate's code never does that with your data, and you can read all 453 lines to check.
+- Tested in Chrome, on desktop and at phone width, with synthetic phone-like files and with JPEG, PNG and WebP images produced by the browser. Not yet tested on Safari.
 
 ## License
 
