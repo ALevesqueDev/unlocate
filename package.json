@@ -1,0 +1,21 @@
+{
+  "name": "unlocate",
+  "version": "1.0.0",
+  "description": "See what your photos reveal, then remove it. Lossless, offline, nothing uploaded.",
+  "type": "module",
+  "scripts": {
+    "start": "node scripts/serve.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ALevesqueDev/unlocate.git"
+  },
+  "homepage": "https://alevesquedev.github.io/unlocate/",
+  "keywords": ["exif", "privacy", "gps", "metadata", "photo", "remove-exif", "offline"],
+  "author": "André Levesque",
+  "license": "MIT"
+}
