@@ -189,6 +189,17 @@ unlocate/
 - A Content Security Policy cannot block a page from navigating to another address. Unlocate's code never does that with your data, and you can read all 453 lines to check.
 - Tested in Chrome, on desktop and at phone width, with synthetic phone-like files and with JPEG, PNG and WebP images produced by the browser. Not yet tested on Safari.
 
+## More tools
+
+Free and open source, like this one.
+
+| Tool | What it does |
+| --- | --- |
+| [**rewind**](https://github.com/ALevesqueDev/rewind) | Watch any file in your git history write itself, then export it as a GIF |
+| [**codemetro**](https://github.com/ALevesqueDev/codemetro) | Your codebase as a metro map, interactive or as an SVG poster |
+| [**codegraveyard**](https://github.com/ALevesqueDev/codegraveyard) | Find the dead code in your JS/TS project and visit it in a graveyard |
+| [**Repopolis**](https://github.com/ALevesqueDev/repopolis) | Fly through any GitHub repository as a 3D city at night |
+
 ## License
 
 [MIT](LICENSE) © André Levesque
